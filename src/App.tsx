@@ -682,7 +682,9 @@ function Gallery({
      panel no responde), se ven las de ejemplo; en cuanto se sube la
      primera foto real de ese material, desaparecen. */
   const tiles = useMemo(() => {
-    const real = pieces.filter((p) => p.material === mat);
+    // Sin panel configurado (`demo`, p. ej. en Vercel) las piezas son los
+    // dibujos de data.ts: se usan las fotos de ejemplo en su lugar.
+    const real = status === "demo" ? [] : pieces.filter((p) => p.material === mat);
     if (real.length > 0 || status === "loading") return real;
     return DEMO_PIECES.filter((p) => p.material === mat);
   }, [pieces, status, mat]);
