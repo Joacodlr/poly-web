@@ -678,11 +678,12 @@ function Gallery({
 }) {
   const [mat, setMat] = useState<Material>("goma");
 
-  /* Si un material todavía no tiene fotos reales en el panel, se ven
-     las de ejemplo; en cuanto se sube la primera, desaparecen. */
+  /* Si un material todavía no tiene fotos reales en el panel (o el
+     panel no responde), se ven las de ejemplo; en cuanto se sube la
+     primera foto real de ese material, desaparecen. */
   const tiles = useMemo(() => {
     const real = pieces.filter((p) => p.material === mat);
-    if (real.length > 0 || status === "loading" || status === "error") return real;
+    if (real.length > 0 || status === "loading") return real;
     return DEMO_PIECES.filter((p) => p.material === mat);
   }, [pieces, status, mat]);
 
