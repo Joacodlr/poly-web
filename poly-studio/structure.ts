@@ -6,17 +6,16 @@ import type { StructureResolver } from "sanity/structure";
  *  Sin familias: la galería del sitio es una sola lista mixta, así
  *  que acá también. Sólo dos accesos: todo, y lo que falta fotografiar.
  *
- *  Las 4 "Soluciones" son casilleros fijos, no una lista: el dueño
+ *  Las 3 "Soluciones" son casilleros fijos, no una lista: el dueño
  *  puede cambiarles la foto, pero no crear, borrar ni renombrar
  *  ninguna — el título de cada una vive en el código del sitio.
  * ------------------------------------------------------------------ */
 
 /** Debe coincidir con las claves de SOLUTIONS en ../src/App.tsx */
 const SOLUCIONES = [
-  { id: "solucion-identidad-marca", title: "Identidad de marca" },
-  { id: "solucion-detalles-prendas", title: "Detalles para prendas" },
-  { id: "solucion-acabados-especiales", title: "Acabados especiales" },
-  { id: "solucion-desarrollos-medida", title: "Desarrollos a medida" },
+  { id: "solucion-marca-exclusiva", title: "Vuelve tu marca exclusiva" },
+  { id: "solucion-postventa", title: "Contigo después de la entrega" },
+  { id: "solucion-valor-producto", title: "Multiplica el valor de tus productos" },
 ];
 
 export const structure: StructureResolver = (S) =>

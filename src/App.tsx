@@ -8,32 +8,31 @@ import {
   Factory,
   Images,
   Layers,
-  Lightbulb,
   Loader2,
   Mail,
   MapPin,
   Menu,
-  Palette,
   Phone,
   Ruler,
-  Search,
   Send,
   ShieldCheck,
-  Shirt,
   Sparkles,
-  Tag,
   TriangleAlert,
   X,
 } from "lucide-react";
 
-import { CONTACT, SECTORS, WA } from "./data";
-import type { Piece } from "./data";
+import { CONTACT, MATERIALS, SECTORS, WA } from "./data";
+import type { Material, Piece } from "./data";
 import { IconWA, Logo, PieceVisual } from "./visuals";
 import { Btn, CountUp, Eyebrow, Field, Reveal } from "./ui";
 import { useRevealOnScroll } from "./hooks";
 import { useGallery } from "./lib/useGallery";
 import type { CatalogStatus } from "./lib/useGallery";
 import { useSolutionImages } from "./lib/useSolutionImages";
+import type { SolutionImages } from "./lib/sanity";
+import { linkTo, navigate, usePath } from "./lib/router";
+import { SOLUTIONS, findSolution, solutionPath } from "./solutions";
+import { SolutionPage } from "./SolutionPage";
 import {
   ContactError,
   LIMITS,
@@ -48,14 +47,9 @@ import { Turnstile } from "./lib/Turnstile";
 /* ------------------------------------------------------------------ *
  *  MANUFACTURAS POLY — sitio de soluciones
  *
- *  A pedido del dueño, el sitio NO organiza ni filtra las piezas por
- *  material o categoría de producto: eso convertía la web en un mapa
- *  legible del catálogo, fácil de copiar por la competencia.
- *
- *  En su lugar: 4 "Soluciones" fijas (propuesta de valor, no
- *  organigrama de producción) y, debajo, una única galería mixta de
- *  piezas — sin chips, sin conteos por categoría. Se muestra amplitud
- *  y oficio, no la estructura interna del negocio.
+ *  Hero con vitrina giratoria de 5 piezas, 3 "Soluciones" (lo que el
+ *  cliente gana con nosotros), un banner hacia Productos, y una galería
+ *  tipo carrete de fotos filtrada por material: Goma, Cuero, Metal.
  * ------------------------------------------------------------------ */
 
 const waHref = (piece?: Piece) =>
@@ -66,18 +60,35 @@ const waHref = (piece?: Piece) =>
       : "Hola Manufacturas Poly, quisiera cotizar un pedido.",
   );
 
-/** WhatsApp pre-armado para consultar por una solución puntual. */
-const waHrefSolution = (title: string) =>
-  `https://wa.me/${WA}?text=` +
-  encodeURIComponent(`Hola Manufacturas Poly, quisiera cotizar: ${title}. ¿Me cuentan más?`);
 
 export default function App() {
   const { pieces, status } = useGallery();
-  const [query, setQuery] = useState("");
   const [active, setActive] = useState<Piece | null>(null);
   const [menu, setMenu] = useState(false);
+  const path = usePath();
+  const solution = findSolution(path);
+  const solutionImages = useSolutionImages();
+  /** Sección a la que hay que bajar después de volver al inicio. */
+  const pending = useRef<string | null>(null);
 
   useRevealOnScroll();
+
+  /* Al cambiar de página: título, y arriba de todo (o a la sección
+     pendiente si se pidió una desde otra página). */
+  useEffect(() => {
+    document.title = solution
+      ? `${solution.title} · Manufacturas Poly`
+      : "Manufacturas Poly · Botones, placas y etiquetas para tu marca";
+    const id = pending.current;
+    pending.current = null;
+    if (id) {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" })),
+      );
+    } else {
+      window.scrollTo({ top: 0 });
+    }
+  }, [path, solution]);
 
   /* Bloquea el scroll de fondo mientras hay una capa abierta. */
   useEffect(() => {
@@ -88,14 +99,13 @@ export default function App() {
     };
   }, [menu, active]);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return pieces;
-    return pieces.filter((p) => [p.name, p.desc].some((v) => v?.toLowerCase().includes(q)));
-  }, [pieces, query]);
-
   const goto = (id: string) => {
     setMenu(false);
+    if (solution) {
+      pending.current = id;
+      navigate("/");
+      return;
+    }
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }));
   };
 
@@ -111,20 +121,28 @@ export default function App() {
       <Header menu={menu} setMenu={setMenu} goto={goto} />
 
       <main id="top">
-        <Hero goto={goto} />
-        <Capabilities />
-        <Solutions
-          pieces={shown}
-          total={pieces.length}
-          status={status}
-          query={query}
-          setQuery={setQuery}
-          onOpen={setActive}
-          goto={goto}
-        />
-        <About />
-        <CtaBand goto={goto} />
-        <Contact />
+        {solution ? (
+          <SolutionPage
+            key={solution.key}
+            solution={solution}
+            images={solutionImages[solution.key]}
+            goto={goto}
+          />
+        ) : (
+          <>
+            <Hero goto={goto} />
+            <Capabilities />
+            <Solutions
+              images={solutionImages}
+              pieces={pieces}
+              status={status}
+              onOpen={setActive}
+              goto={goto}
+            />
+            <About />
+            <Contact />
+          </>
+        )}
       </main>
 
       <Footer goto={goto} />
@@ -158,6 +176,7 @@ export default function App() {
 const NAV = [
   ["Inicio", "top"],
   ["Soluciones", "soluciones"],
+  ["Productos", "productos"],
   ["Nosotros", "nosotros"],
   ["Contacto", "contacto"],
 ] as const;
@@ -173,8 +192,8 @@ function Header({
 }) {
   const [scrolled, setScrolled] = useState(false);
 
-  /* La barra es oscura siempre; al bajar sólo gana sombra para
-     despegarse del contenido. */
+  /* Arriba la barra es transparente (el logo grande cuelga sobre el hero);
+     al bajar se vuelve oscura y el logo se achica. */
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 28);
     onScroll();
@@ -185,13 +204,26 @@ function Header({
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 border-b bg-ink transition-shadow duration-500 ease-[cubic-bezier(.22,1,.36,1)] ${
-          scrolled ? "border-white/10 shadow-[0_4px_24px_-12px_rgba(0,0,0,.6)]" : "border-transparent"
+        className={`fixed inset-x-0 top-0 z-50 border-b transition-all duration-500 ease-[cubic-bezier(.22,1,.36,1)] ${
+          scrolled || menu
+            ? "border-white/10 bg-ink shadow-[0_4px_24px_-12px_rgba(0,0,0,.6)]"
+            : "border-transparent bg-transparent"
         }`}
       >
         <div className="shell flex h-[72px] items-center justify-between gap-6">
-          <button onClick={() => goto("top")} aria-label="Ir al inicio" className="shrink-0">
-            <Logo light />
+          {/* Logo grande que "cuelga" de la barra al inicio y se achica
+              al bajar. */}
+          <button
+            onClick={() => goto("top")}
+            aria-label="Ir al inicio"
+            className="relative z-10 shrink-0 self-start"
+          >
+            <Logo
+              stamp
+              className={`w-auto transition-all duration-500 ease-[cubic-bezier(.22,1,.36,1)] ${
+                scrolled ? "mt-2.5 h-[52px]" : "mt-3 h-[88px] sm:h-[110px] lg:h-[132px]"
+              }`}
+            />
           </button>
 
           <nav className="hidden items-center gap-0.5 text-white lg:flex">
@@ -266,43 +298,23 @@ function Header({
 
 /* ================================ HERO ================================ */
 
-/**
- * Foto de portada. Vive en `public/` y no en `src/assets/` a propósito:
- * si el archivo falta, el sitio compila igual y se ve el fondo oscuro de
- * respaldo, en vez de romperse el build.
- */
-const HERO_IMG = "/hero.jpg";
-
 function Hero({ goto }: { goto: (id: string) => void }) {
-  const [sinFoto, setSinFoto] = useState(false);
-
   return (
     <section className="relative isolate flex min-h-[92svh] flex-col justify-end overflow-hidden bg-ink pt-[72px] text-white lg:min-h-[88svh]">
       {/* Fondo */}
       <div className="absolute inset-0 -z-10" aria-hidden="true">
-        {/* Respaldo: si la foto no está, esto es lo que se ve. */}
         <div className="absolute inset-0 bg-[radial-gradient(120%_90%_at_70%_20%,#152230_0%,#0a0f17_55%,#06090f_100%)]" />
-
-        {!sinFoto && (
-          <img
-            src={HERO_IMG}
-            alt=""
-            onError={() => setSinFoto(true)}
-            fetchPriority="high"
-            decoding="async"
-            className="anim-kenburns absolute inset-0 h-full w-full object-cover object-center"
-          />
-        )}
-
-        {/* Velo: la foto tiene que leerse como textura, no competir con
-            el texto. Más oscuro a la izquierda, donde va el titular. */}
-        <div className="absolute inset-0 bg-gradient-to-r from-ink via-ink/85 to-ink/35" />
-        <div className="absolute inset-0 bg-gradient-to-t from-ink via-transparent to-ink/60" />
+        <div className="absolute inset-0 bg-[radial-gradient(50%_60%_at_75%_45%,rgba(79,179,255,.14),transparent_70%)]" />
+        {/* Emblema gigante de marca de agua, saliendo por la derecha. */}
+        <Logo
+          variant="mark"
+          className="absolute -right-[18vw] top-1/2 h-[115%] w-auto -translate-y-1/2 opacity-[0.07] lg:-right-[6vw]"
+        />
         <div className="grain absolute inset-0 opacity-50" />
       </div>
 
       {/* Titular */}
-      <div className="shell flex flex-1 items-center py-16 lg:py-20">
+      <div className="shell grid flex-1 items-center gap-12 pb-16 pt-[104px] sm:pt-[124px] lg:grid-cols-[1.05fr_1fr] lg:gap-8 lg:pb-20 lg:pt-[110px]">
         <div className="max-w-2xl">
           <Reveal>
             <p className="label-mono flex items-center gap-3 text-brass-hi">
@@ -336,22 +348,26 @@ function Hero({ goto }: { goto: (id: string) => void }) {
             </div>
           </Reveal>
         </div>
+
+        <Reveal delay={200}>
+          <HeroShowcase />
+        </Reveal>
       </div>
 
       {/* Franja inferior: los datos duros, sin adornos */}
       <div className="relative border-t border-white/12 bg-ink/40 backdrop-blur-sm">
-        <div className="shell flex flex-wrap items-center justify-between gap-x-10 gap-y-5 py-6">
-          <dl className="flex flex-wrap items-center gap-x-10 gap-y-4">
+        <div className="shell flex flex-wrap items-center justify-between gap-x-10 gap-y-5 py-5 sm:py-6">
+          <dl className="grid w-full grid-cols-3 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-x-10 sm:gap-y-4">
             {[
               ["+35", "años de experiencia"],
               ["100%", "a tu medida"],
               ["100%", "fabricación propia"],
             ].map(([n, l]) => (
-              <div key={l} className="flex items-baseline gap-2.5">
-                <dt className="font-display text-[26px] font-bold leading-none tracking-tight text-white">
+              <div key={l} className="flex flex-col gap-1.5 sm:flex-row sm:items-baseline sm:gap-2.5">
+                <dt className="font-display text-[22px] font-bold leading-none tracking-tight text-white sm:text-[26px]">
                   {n}
                 </dt>
-                <dd className="text-[13px] leading-snug text-white/55">{l}</dd>
+                <dd className="text-[11.5px] leading-snug text-white/55 sm:text-[13px]">{l}</dd>
               </div>
             ))}
           </dl>
@@ -362,13 +378,83 @@ function Hero({ goto }: { goto: (id: string) => void }) {
 
           <button
             onClick={() => goto("soluciones")}
-            className="font-mono text-[10.5px] uppercase tracking-[0.2em] text-white/45 transition-colors hover:text-brass-hi lg:hidden"
+            className="hidden font-mono text-[10.5px] uppercase tracking-[0.2em] text-white/45 transition-colors hover:text-brass-hi sm:block lg:hidden"
           >
             Ver soluciones ↓
           </button>
         </div>
       </div>
     </section>
+  );
+}
+
+/* --------------------------- vitrina del hero --------------------------- */
+
+/**
+ * Cinco fotos que giran solas: la del centro al frente, la anterior y la
+ * siguiente asomando a los costados. Sólo imágenes, sin marcos ni textos.
+ * Son fotos de prueba (public/dummy): reemplazarlas por fotos reales.
+ */
+const SHOWCASE = [
+  ["/dummy/metal-01.jpg", "Botón metálico"],
+  ["/dummy/cuero-02.jpg", "Etiqueta de cuero"],
+  ["/dummy/goma-01.jpg", "Parche de goma"],
+  ["/dummy/metal-03.jpg", "Placa metálica"],
+  ["/dummy/goma-03.jpg", "Etiqueta de goma"],
+] as const;
+
+const SLIDE_MS = 3500;
+
+function HeroShowcase() {
+  const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const n = SHOWCASE.length;
+
+  useEffect(() => {
+    if (paused) return;
+    const t = window.setTimeout(() => setI((v) => (v + 1) % n), SLIDE_MS);
+    return () => window.clearTimeout(t);
+  }, [i, paused, n]);
+
+  /** Posición relativa a la activa: 0 centro, -1 izquierda, 1 derecha. */
+  const rel = (k: number) => {
+    let d = k - i;
+    if (d > n / 2) d -= n;
+    if (d < -n / 2) d += n;
+    return d;
+  };
+
+  return (
+    <div
+      className="relative mx-auto h-[300px] w-full max-w-[540px] select-none sm:h-[380px]"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      aria-roledescription="carrusel"
+      aria-label="Algunas de nuestras piezas"
+    >
+      {SHOWCASE.map(([src, alt], k) => {
+        const d = rel(k);
+        const pos =
+          d === 0
+            ? "z-20 translate-x-0 scale-100 opacity-100"
+            : d === -1
+              ? "z-10 -translate-x-[58%] scale-[.7] opacity-40"
+              : d === 1
+                ? "z-10 translate-x-[58%] scale-[.7] opacity-40"
+                : "z-0 translate-x-0 scale-50 opacity-0";
+        return (
+          <img
+            key={src}
+            src={src}
+            alt={d === 0 ? alt : ""}
+            aria-hidden={d !== 0}
+            onClick={() => setI(k)}
+            decoding="async"
+            className={`absolute left-1/2 top-1/2 h-[260px] w-[260px] -ml-[130px] -mt-[130px] cursor-pointer rounded-[28px] object-cover shadow-[0_40px_80px_-30px_rgba(0,0,0,.9)] transition-all duration-700 ease-[cubic-bezier(.22,1,.36,1)] sm:h-[330px] sm:w-[330px] sm:-ml-[165px] sm:-mt-[165px] ${pos}`}
+          />
+        );
+      })}
+    </div>
   );
 }
 
@@ -416,20 +502,20 @@ const CAPS = [
 function Capabilities() {
   return (
     <section className="bg-ink">
-      <div className="shell grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="shell grid grid-cols-2 lg:grid-cols-4">
         {CAPS.map(([Ic, t, d], i) => (
           <Reveal key={t} delay={i * 80}>
             <div
-              className={`group flex h-full items-start gap-3.5 border-white/8 py-7 sm:pr-6 ${
-                i % 2 ? "sm:border-l sm:pl-6" : "sm:pl-0"
-              } ${i ? "lg:border-l lg:pl-6" : "lg:pl-0"}`}
+              className={`group flex h-full flex-col items-start gap-2.5 border-white/8 py-5 sm:flex-row sm:gap-3.5 sm:py-7 sm:pr-6 ${
+                i % 2 ? "border-l pl-4 sm:pl-6" : "pr-4 sm:pl-0"
+              } ${i >= 2 ? "border-t sm:border-t-0" : ""} ${i ? "lg:border-l lg:pl-6" : "lg:pl-0"}`}
             >
               <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-accent-hi/20 bg-accent-hi/10 text-accent-hi transition-all duration-300 group-hover:scale-110 group-hover:bg-accent-hi group-hover:text-ink">
                 <Ic size={17} />
               </span>
               <span>
-                <span className="block font-display text-[15px] font-semibold text-white">{t}</span>
-                <span className="mt-1 block text-[12.5px] leading-snug text-steel-2">{d}</span>
+                <span className="block font-display text-[14px] font-semibold leading-snug text-white sm:text-[15px]">{t}</span>
+                <span className="mt-1 block text-[12px] leading-snug text-steel-2 sm:text-[12.5px]">{d}</span>
               </span>
             </div>
           </Reveal>
@@ -441,311 +527,245 @@ function Capabilities() {
 
 /* ============================== SOLUCIONES ============================== */
 
-/**
- * Las 4 soluciones son propuesta de valor, no un organigrama de
- * producción. Es contenido estratégico y fijo — a propósito NO vive
- * en el CMS: si el dueño pudiera agregar categorías libremente acá,
- * se podría terminar reconstruyendo la misma estructura por familia
- * que este cambio buscaba evitar.
- */
-const SOLUTIONS = [
-  {
-    /** Coincide con el "solucion-<key>" fijo del panel (ver structure.ts). */
-    key: "identidad-marca",
-    icon: Tag,
-    title: "Identidad de marca",
-    desc: "Etiquetas, placas y aplicaciones personalizadas.",
-  },
-  {
-    key: "detalles-prendas",
-    icon: Shirt,
-    title: "Detalles para prendas",
-    desc: "Elementos desarrollados para complementar cada diseño.",
-  },
-  {
-    key: "acabados-especiales",
-    icon: Palette,
-    title: "Acabados especiales",
-    desc: "Diferentes materiales, texturas y acabados para lograr el resultado que buscas.",
-  },
-  {
-    key: "desarrollos-medida",
-    icon: Lightbulb,
-    title: "Desarrollos a medida",
-    desc: "Convertimos una idea, dibujo o referencia en una pieza fabricable.",
-  },
-] as const;
 
 function Solutions({
+  images,
   pieces,
-  total,
   status,
-  query,
-  setQuery,
   onOpen,
   goto,
 }: {
+  images: Record<string, SolutionImages>;
   pieces: Piece[];
-  total: number;
   status: CatalogStatus;
-  query: string;
-  setQuery: (q: string) => void;
   onOpen: (p: Piece) => void;
   goto: (id: string) => void;
 }) {
-  const images = useSolutionImages();
-
   return (
-    <section id="soluciones" className="relative isolate overflow-hidden bg-ink py-20 text-white lg:py-28">
-      <div className="absolute inset-0 -z-10" aria-hidden="true">
-        <div className="absolute inset-0 bg-[radial-gradient(90%_70%_at_85%_0%,#152436,transparent_65%)]" />
-        <div className="grain absolute inset-0" />
-      </div>
+    <>
+      <section id="soluciones" className="relative isolate overflow-hidden bg-ink py-20 text-white lg:py-28">
+        <div className="absolute inset-0 -z-10" aria-hidden="true">
+          <div className="absolute inset-0 bg-[radial-gradient(90%_70%_at_85%_0%,#152436,transparent_65%)]" />
+          <div className="grain absolute inset-0" />
+        </div>
 
-      <div className="shell">
-        <Reveal>
-          <Eyebrow light>Soluciones</Eyebrow>
-        </Reveal>
-        <Reveal delay={80}>
-          <h2 className="h-section max-w-4xl">Soluciones para darle identidad a tus productos</h2>
-        </Reveal>
-        <Reveal delay={140}>
-          <p className="mt-5 max-w-2xl text-[15.5px] leading-relaxed text-steel-2">
-            No vendemos productos sueltos: desarrollamos los componentes que hacen que una prenda o
-            elemento se sienta de marca. Esto es lo que podemos resolver por ti.
-          </p>
-        </Reveal>
-      </div>
+        <div className="shell">
+          <Reveal>
+            <Eyebrow light>Lo que te ofrecemos</Eyebrow>
+          </Reveal>
+          <Reveal delay={80}>
+            <h2 className="h-section max-w-4xl">Más que piezas: lo que tu marca gana con nosotros.</h2>
+          </Reveal>
+          <Reveal delay={140}>
+            <p className="mt-5 max-w-2xl text-[15.5px] leading-relaxed text-steel-2">
+              Diseñamos, fabricamos y te acompañamos. Tres compromisos con cada cliente, desde el
+              primer boceto hasta mucho después de la entrega.
+            </p>
+          </Reveal>
 
-      {/*
-        Un solo bloque, dividido en 4 — no 4 tarjetas sueltas, y a
-        propósito por fuera de `.shell`: cubre todo el ancho de la
-        pantalla en vez de quedar encerrado en el contenido. Los
-        divisores son la línea de 1px que deja ver el fondo `bg-white/10`
-        por debajo. Cada sección se ilumina al pasar el mouse: barra superior,
-        resplandor detrás del ícono, zoom en la foto.
-      */}
-      <div className="mt-12 grid grid-cols-1 gap-px overflow-hidden border-y border-white/10 bg-white/10 sm:grid-cols-2">
-        {SOLUTIONS.map((s, i) => (
-          <Reveal key={s.key} delay={180 + i * 90}>
-            <div className="group relative flex h-full flex-col overflow-hidden bg-carbon transition-colors duration-500 hover:bg-carbon-2 lg:flex-row">
-              {/* Barra de acento: se desliza al entrar el mouse. */}
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 top-0 z-10 h-[3px] origin-left scale-x-0 bg-accent-hi transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-x-100"
-              />
-
-              {/* Foto — editable por el dueño desde el panel. Si todavía
-                  no subió ninguna, se ve un respaldo con el ícono, nunca
-                  un hueco vacío. */}
-              <div className="spotlight tex-neutral relative h-52 shrink-0 overflow-hidden lg:h-auto lg:w-[40%]">
-                {images[s.key] ? (
-                  <img
-                    src={images[s.key]}
-                    alt={s.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 h-full w-full object-cover brightness-95 transition-all duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.08] group-hover:brightness-100"
-                  />
-                ) : (
-                  <div className="relative flex h-full w-full items-center justify-center">
-                    <s.icon
-                      size={44}
-                      className="text-accent-hi/70 transition-transform duration-500 group-hover:scale-110"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="relative flex flex-1 flex-col p-7 lg:p-8">
-                {/* Resplandor detrás del ícono, sólo visible en hover. */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -left-8 -top-8 h-36 w-36 rounded-full bg-accent-hi/0 blur-2xl transition-colors duration-500 group-hover:bg-accent-hi/20"
-                />
-                <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-accent-hi/20 bg-accent-hi/10 text-accent-hi transition-all duration-300 group-hover:scale-110 group-hover:bg-accent-hi group-hover:text-ink group-hover:shadow-[0_10px_24px_-8px_rgba(79,179,255,.55)]">
-                  <s.icon size={20} />
-                </span>
-                <h3 className="relative mt-5 font-display text-[20px] font-bold tracking-tight text-white">
-                  {s.title}
-                </h3>
-                <p className="relative mt-2.5 flex-1 text-[15px] leading-relaxed text-steel-2">
-                  {s.desc}
-                </p>
+          {/* En el celular: carrusel horizontal que se desliza con el dedo. */}
+          <div className="no-scrollbar -mx-5 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-px-5 px-5 pb-2 sm:mx-0 sm:mt-12 sm:grid sm:snap-none sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
+            {SOLUTIONS.map((s, i) => (
+              <Reveal key={s.key} delay={180 + i * 90} className="w-[84%] shrink-0 snap-start sm:w-auto">
                 <a
-                  href={waHrefSolution(s.title)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="relative mt-6 inline-flex items-center gap-1.5 font-display text-[13.5px] font-semibold text-accent-hi transition-colors hover:text-white"
-                >
-                  Cotizar esta solución
-                  <ArrowUpRight size={15} className="arrow-go" />
+                  {...linkTo(solutionPath(s))}
+                  className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-white/10 bg-carbon transition-all duration-500 hover:-translate-y-1 hover:border-accent-hi/30 hover:bg-carbon-2">
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 top-0 z-10 h-[3px] origin-left scale-x-0 bg-accent-hi transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-x-100"
+                  />
+
+                  <div className="spotlight tex-neutral relative h-40 overflow-hidden sm:h-48">
+                    {(images[s.key]?.cover ?? s.images[0]) ? (
+                      <img
+                        src={images[s.key]?.cover ?? s.images[0]}
+                        alt={s.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 h-full w-full object-cover brightness-95 transition-all duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.08] group-hover:brightness-100"
+                      />
+                    ) : (
+                      <div className="relative flex h-full w-full items-center justify-center">
+                        <s.icon
+                          size={48}
+                          className="text-accent-hi/70 transition-transform duration-500 group-hover:scale-110"
+                        />
+                      </div>
+                    )}
+                    <span className="label-mono absolute left-4 top-4 rounded-full border border-white/15 bg-ink/60 px-3 py-1 text-[10px] text-accent-hi backdrop-blur">
+                      {String(i + 1).padStart(2, "0")} · {s.tag}
+                    </span>
+                  </div>
+
+                  <div className="relative flex flex-1 flex-col p-5 sm:p-7">
+                    <h3 className="font-display text-[19px] font-bold leading-tight tracking-tight text-white sm:text-[22px]">
+                      {s.title}
+                    </h3>
+                    <p className="mt-2.5 flex-1 text-[14px] leading-relaxed text-steel-2 sm:mt-3 sm:text-[15px]">{s.desc}</p>
+                    <span className="mt-6 inline-flex items-center gap-1.5 font-display text-[13.5px] font-semibold text-accent-hi transition-colors group-hover:text-white">
+                      Conocer más
+                      <ArrowRight size={15} className="arrow-go" />
+                    </span>
+                  </div>
                 </a>
+              </Reveal>
+            ))}
+          </div>
+
+          {/* Banner hacia productos */}
+          <Reveal delay={150}>
+            <div className="relative isolate mt-8 overflow-hidden rounded-[28px] border border-white/10 bg-carbon px-6 py-8 sm:mt-10 sm:px-7 sm:py-9 lg:px-12 lg:py-11">
+              <div className="absolute inset-0 -z-10" aria-hidden="true">
+                <div className="absolute inset-0 bg-[radial-gradient(70%_120%_at_90%_10%,rgba(79,179,255,.25),transparent_65%)]" />
+                <div className="grain absolute inset-0" />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-6">
+                <div>
+                  <p className="label-mono text-accent-hi">¿Ya sabes lo que quieres?</p>
+                  <h3 className="mt-3 font-display text-[28px] font-bold leading-tight tracking-tight text-white lg:text-[34px]">
+                    Mira nuestros productos.
+                  </h3>
+                  <p className="mt-2 text-[15px] text-steel-2">Goma, cuero y metal: elige y cotiza.</p>
+                </div>
+                <Btn onClick={() => goto("productos")}>
+                  Ver productos <ArrowRight size={18} />
+                </Btn>
               </div>
             </div>
           </Reveal>
-        ))}
-      </div>
+        </div>
+      </section>
 
-      <Gallery
-        pieces={pieces}
-        total={total}
-        status={status}
-        query={query}
-        setQuery={setQuery}
-        onOpen={onOpen}
-        goto={goto}
-      />
-    </section>
+      <Gallery pieces={pieces} status={status} onOpen={onOpen} />
+    </>
   );
 }
 
-/* ============================== GALERÍA ============================== */
+/* ============================== PRODUCTOS ============================== */
+
+/**
+ * Fotos de prueba por material (public/dummy/<material>-NN.jpg) para
+ * mostrar cómo se ve el carrete mientras no hay CMS con fotos reales.
+ */
+const DEMO_COUNT = 16;
+const DEMO_NAMES: Record<Material, string> = {
+  goma: "Pieza de goma",
+  cuero: "Pieza de cuero",
+  metal: "Pieza de metal",
+};
+const DEMO_PIECES: Piece[] = MATERIALS.flatMap((m) =>
+  Array.from({ length: DEMO_COUNT }, (_, k) => {
+    const src = `/dummy/${m.key}-${String(k + 1).padStart(2, "0")}.jpg`;
+    const name = `${DEMO_NAMES[m.key]} ${k + 1}`;
+    return {
+      id: `demo-${m.key}-${k}`,
+      material: m.key,
+      name,
+      desc: "Foto de ejemplo. Aquí irá la foto real del producto.",
+      image: { card: src, full: src, alt: name },
+    };
+  }),
+);
 
 function Gallery({
   pieces,
-  total,
   status,
-  query,
-  setQuery,
   onOpen,
 }: {
   pieces: Piece[];
-  total: number;
   status: CatalogStatus;
-  query: string;
-  setQuery: (q: string) => void;
   onOpen: (p: Piece) => void;
-  goto: (id: string) => void;
 }) {
+  const [mat, setMat] = useState<Material>("goma");
+
+  /* Si un material todavía no tiene fotos reales en el panel, se ven
+     las de ejemplo; en cuanto se sube la primera, desaparecen. */
+  const tiles = useMemo(() => {
+    const real = pieces.filter((p) => p.material === mat);
+    if (real.length > 0 || status === "loading" || status === "error") return real;
+    return DEMO_PIECES.filter((p) => p.material === mat);
+  }, [pieces, status, mat]);
+
   return (
-    <div className="shell mt-20 lg:mt-28">
-      <div className="flex flex-wrap items-end justify-between gap-5 pb-8 pt-16">
-        <Reveal>
-          <h3 className="font-display text-[26px] font-bold tracking-tight text-white lg:text-[30px]">
-            ¿Tienes una idea? La hacemos realidad.
-          </h3>
-        </Reveal>
-        <Reveal delay={100}>
-          <p className="max-w-md text-[15px] leading-relaxed text-steel-2">
-            Una muestra del trabajo que sale de nuestra planta. Toca cualquier pieza para verla en
-            grande.
-          </p>
-        </Reveal>
-      </div>
-
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <p className="flex items-center gap-2 font-mono text-[11.5px] uppercase tracking-[0.16em] text-steel-2">
-          {status === "loading" ? (
-            <>
-              <Loader2 size={13} className="animate-spin" /> Cargando…
-            </>
-          ) : (
-            <>
-              {pieces.length} {pieces.length === 1 ? "pieza" : "piezas"}
-            </>
-          )}
-        </p>
-
-        <div className="relative w-full sm:w-64">
-          <Search
-            size={16}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-steel-2"
-          />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar en la galería…"
-            aria-label="Buscar en la galería"
-            className="w-full rounded-full border border-white/15 bg-carbon py-2.5 pl-10 pr-9 text-[14px] text-white transition-all duration-300 placeholder:text-steel-2/60 focus:border-accent-hi focus:outline-none focus:ring-4 focus:ring-accent-hi/15"
-          />
-          {query && (
-            <button
-              onClick={() => setQuery("")}
-              aria-label="Limpiar búsqueda"
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-steel-2 hover:bg-white/10 hover:text-white"
-            >
-              <X size={15} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {pieces.map((p, i) => (
-          <Reveal key={p.id} delay={Math.min(i, 5) * 70}>
-            <article className="group lift flex h-full flex-col overflow-hidden rounded-3xl border border-white/10 bg-carbon">
-              <button
-                onClick={() => onOpen(p)}
-                className="relative block h-56 w-full overflow-hidden"
-                aria-label={`Ver ${p.name} en grande`}
-              >
-                <PieceVisual piece={p} className="h-full w-full" />
-              </button>
-
-              <div className="flex flex-1 flex-col p-5">
-                <h4 className="font-display text-[17px] font-semibold leading-snug text-white">
-                  {p.name}
-                </h4>
-
-                {p.desc && (
-                  <p className="mt-2 line-clamp-3 text-[13.5px] leading-relaxed text-steel-2">
-                    {p.desc}
-                  </p>
-                )}
-
-                <div className="mt-5 flex gap-2 pt-0">
-                  <button
-                    onClick={() => onOpen(p)}
-                    className="flex-1 rounded-xl border border-white/15 py-2.5 font-display text-[13.5px] font-semibold text-white transition-all duration-300 hover:border-white/35 hover:bg-white/10"
-                  >
-                    Ver en grande
-                  </button>
-                  <a
-                    href={waHref(p)}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`Consultar ${p.name} por WhatsApp`}
-                    className="grid w-11 place-items-center rounded-xl bg-wa text-white transition-all duration-300 hover:brightness-110"
-                  >
-                    <IconWA size={17} />
-                  </a>
-                </div>
-              </div>
-            </article>
+    <section id="productos" className="relative bg-ink pb-20 pt-20 text-white lg:pb-28 lg:pt-24">
+      <div className="shell flex flex-wrap items-end justify-between gap-6 pb-8">
+        <div>
+          <Reveal>
+            <Eyebrow light>Productos</Eyebrow>
           </Reveal>
+          <Reveal delay={80}>
+            <h2 className="h-section">Nuestros productos</h2>
+          </Reveal>
+          <Reveal delay={130}>
+            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-steel-2">
+              Elige un material y toca cualquier foto para verla en grande.
+            </p>
+          </Reveal>
+        </div>
+
+        <Reveal delay={160}>
+          <div role="tablist" aria-label="Material" className="inline-flex rounded-full border border-white/12 bg-carbon p-1.5">
+            {MATERIALS.map((m) => (
+              <button
+                key={m.key}
+                role="tab"
+                aria-selected={mat === m.key}
+                onClick={() => setMat(m.key)}
+                className={`rounded-full px-6 py-2.5 font-display text-[15px] font-semibold transition-all duration-300 ${
+                  mat === m.key ? "bg-accent-hi text-ink shadow-[0_8px_20px_-8px_rgba(79,179,255,.7)]" : "text-steel-2 hover:text-white"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </Reveal>
+      </div>
+
+      {status === "loading" && (
+        <p className="shell flex items-center gap-2 py-10 font-mono text-[11.5px] uppercase tracking-[0.16em] text-steel-2">
+          <Loader2 size={13} className="animate-spin" /> Cargando…
+        </p>
+      )}
+
+      {/* Carrete: ancho completo, fotos cuadradas pegadas con 2px. */}
+      <div key={mat} className="anim-fade grid grid-cols-3 gap-[2px] sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8">
+        {tiles.map((p) => (
+          <button
+            key={p.id}
+            onClick={() => onOpen(p)}
+            aria-label={`Ver ${p.name} en grande`}
+            className="group relative aspect-square overflow-hidden bg-carbon"
+          >
+            <PieceVisual piece={p} className="h-full w-full" padding="16%" />
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 z-20 translate-y-full bg-gradient-to-t from-ink/90 to-transparent px-3 pb-2.5 pt-6 text-left font-display text-[12.5px] font-semibold text-white transition-transform duration-300 group-hover:translate-y-0">
+              {p.name}
+            </span>
+          </button>
         ))}
       </div>
 
-      {status !== "loading" && pieces.length === 0 && (
-        <div className="rounded-3xl border border-dashed border-white/15 bg-carbon py-20 text-center">
-          {status === "error" ? (
-            <TriangleAlert size={30} className="mx-auto text-danger/70" />
-          ) : (
-            <Images size={30} className="mx-auto text-steel-2/60" />
-          )}
-          <p className="mt-4 font-display text-lg font-semibold text-white">
-            {status === "error"
-              ? "No pudimos cargar la galería"
-              : query
-                ? "Sin resultados"
-                : total === 0
-                  ? "Todavía no hay piezas acá"
-                  : "Sin resultados"}
-          </p>
-          <p className="mx-auto mt-2 max-w-sm text-[14.5px] text-steel-2">
-            {status === "error"
-              ? "Puede ser una falla momentánea o un bloqueador de anuncios. Escríbenos por WhatsApp y te mandamos las fotos de lo que estés buscando."
-              : query
-                ? "No encontramos nada con esa búsqueda. Prueba con otra palabra o contáctanos: fabricamos a medida."
-                : "Estamos cargando las fotos. Mientras tanto, escríbenos y te mostramos lo que tenemos."}
-          </p>
-          <Btn variant="wa" href={waHref()} className="mt-6">
-            <IconWA size={18} /> Consultar por WhatsApp
-          </Btn>
+      {status !== "loading" && tiles.length === 0 && (
+        <div className="shell">
+          <div className="rounded-3xl border border-dashed border-white/15 bg-carbon py-20 text-center">
+            {status === "error" ? (
+              <TriangleAlert size={30} className="mx-auto text-danger/70" />
+            ) : (
+              <Images size={30} className="mx-auto text-steel-2/60" />
+            )}
+            <p className="mt-4 font-display text-lg font-semibold text-white">
+              {status === "error" ? "No pudimos cargar los productos" : "Pronto subiremos fotos aquí"}
+            </p>
+            <p className="mx-auto mt-2 max-w-sm text-[14.5px] text-steel-2">
+              Escríbenos por WhatsApp y te mandamos fotos de lo que estés buscando.
+            </p>
+            <Btn variant="wa" href={waHref()} className="mt-6">
+              <IconWA size={18} /> Consultar por WhatsApp
+            </Btn>
+          </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -767,7 +787,7 @@ function About() {
         <div className="grain absolute inset-0" />
       </div>
 
-      <div className="shell grid items-center gap-14 lg:grid-cols-2 lg:gap-20">
+      <div className="shell grid items-center gap-10 sm:gap-14 lg:grid-cols-2 lg:gap-20">
         <div>
           <Reveal>
             <Eyebrow light>Nosotros</Eyebrow>
@@ -776,7 +796,7 @@ function About() {
             <h2 className="h-section">Más de 35 años haciendo el detalle que la ropa necesita.</h2>
           </Reveal>
           <Reveal delay={150}>
-            <p className="mt-6 text-[16.5px] leading-relaxed text-steel-2">
+            <p className="mt-5 text-[15.5px] leading-relaxed text-steel-2 sm:mt-6 sm:text-[16.5px]">
               Diseñamos y fabricamos los componentes que le dan identidad a las prendas y productos
               de nuestros clientes. Cada proyecto empieza con una idea, un logo o una referencia, y
               termina en una pieza física, aprobada y lista para producir en el volumen que
@@ -809,58 +829,19 @@ function About() {
           </Reveal>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
           {TILES.map(([Ic, t, d], i) => (
             <Reveal key={t} delay={i * 100}>
-              <div className="glass-dark group flex h-full min-h-44 flex-col justify-between rounded-3xl p-6 transition-colors duration-400 hover:bg-white/10">
+              <div className="glass-dark group flex h-full flex-col justify-between rounded-3xl p-4 transition-colors duration-400 hover:bg-white/10 sm:min-h-44 sm:p-6">
                 <Ic size={25} className="text-accent-hi transition-transform duration-400 group-hover:scale-110" />
-                <div className="mt-6">
-                  <p className="font-display text-[15.5px] font-semibold leading-snug">{t}</p>
-                  <p className="mt-1.5 text-[12.5px] leading-snug text-steel-2">{d}</p>
+                <div className="mt-4 sm:mt-6">
+                  <p className="font-display text-[14.5px] font-semibold leading-snug sm:text-[15.5px]">{t}</p>
+                  <p className="mt-1.5 text-[12px] leading-snug text-steel-2 sm:text-[12.5px]">{d}</p>
                 </div>
               </div>
             </Reveal>
           ))}
         </div>
-      </div>
-    </section>
-  );
-}
-
-/* ============================== CTA BAND ============================== */
-
-function CtaBand({ goto }: { goto: (id: string) => void }) {
-  return (
-    <section className="bg-ink py-16 lg:py-20">
-      <div className="shell">
-        <Reveal>
-          <div className="relative isolate overflow-hidden rounded-[32px] border border-carbon/10 bg-carbon px-7 py-12 text-white lg:px-14 lg:py-16">
-            <div className="absolute inset-0 -z-10" aria-hidden="true">
-              <div className="absolute inset-0 bg-[radial-gradient(70%_100%_at_85%_20%,rgba(79,179,255,.28),transparent_65%)]" />
-              <div className="absolute inset-0 bg-[radial-gradient(60%_100%_at_5%_100%,rgba(22,104,199,.35),transparent_65%)]" />
-              <div className="grain absolute inset-0" />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-9">
-              <div className="max-w-xl">
-                <p className="label-mono text-accent-hi">¿Tienes un logo?</p>
-                <h2 className="h-section mt-4">Nosotros ponemos el molde.</h2>
-                <p className="mt-4 text-[16px] leading-relaxed text-steel-2">
-                  Mándanos tu diseño y te devolvemos una muestra física para que la tengas en la
-                  mano antes de decidir. Sin compromiso.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-3">
-                <Btn variant="wa" href={waHref()}>
-                  <IconWA size={18} /> Enviar mi logo
-                </Btn>
-                <Btn variant="ghost" onClick={() => goto("soluciones")}>
-                  Ver soluciones <ArrowRight size={18} />
-                </Btn>
-              </div>
-            </div>
-          </div>
-        </Reveal>
       </div>
     </section>
   );
@@ -914,44 +895,78 @@ function Contact() {
 
               {(
                 [
-                  [MapPin, "Dirección", CONTACT.address, null],
-                  [Phone, "Teléfono", CONTACT.phone, CONTACT.phoneHref],
-                  [Mail, "Email", CONTACT.email, `mailto:${CONTACT.email}`],
-                  [Clock, "Horario", CONTACT.hours, null],
+                  [MapPin, "Dirección", [[CONTACT.address, null]]],
+                  [
+                    Phone,
+                    "Teléfono",
+                    [
+                      [CONTACT.phone, CONTACT.phoneHref],
+                      [CONTACT.mobile, CONTACT.mobileHref],
+                    ],
+                  ],
+                  [Mail, "Email", [[CONTACT.email, `mailto:${CONTACT.email}`]]],
+                  [Clock, "Horario", [[CONTACT.hours, null]]],
                 ] as const
-              ).map(([Ic, t, d, href]) => {
-                const inner = (
-                  <>
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-accent-hi/20 bg-accent-hi/10 text-accent-hi transition-colors duration-300 group-hover:bg-accent-hi group-hover:text-ink">
-                      <Ic size={19} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="label-mono block text-steel-2">{t}</span>
-                      <span className="mt-1 block font-medium leading-snug text-white">{d}</span>
-                    </span>
-                  </>
-                );
-                return href ? (
-                  <a
-                    key={t}
-                    href={href}
-                    className="group flex items-start gap-4 rounded-3xl border border-white/10 bg-carbon p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-accent-hi/30 hover:bg-carbon-2"
-                  >
-                    {inner}
-                  </a>
-                ) : (
-                  <div key={t} className="group flex items-start gap-4 rounded-3xl border border-white/10 bg-carbon p-5">
-                    {inner}
-                  </div>
-                );
-              })}
+              ).map(([Ic, t, lines]) => (
+                <div key={t} className="group flex items-start gap-3.5 rounded-3xl border border-white/10 bg-carbon p-4 sm:gap-4 sm:p-5">
+                  <span className="grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-xl border border-accent-hi/20 bg-accent-hi/10 text-accent-hi">
+                    <Ic size={19} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="label-mono block text-steel-2">{t}</span>
+                    {lines.map(([text, href]) =>
+                      href ? (
+                        <a
+                          key={text}
+                          href={href}
+                          className="mt-1 block font-medium leading-snug text-white transition-colors hover:text-accent-hi"
+                        >
+                          {text}
+                        </a>
+                      ) : (
+                        <span key={text} className="mt-1 block font-medium leading-snug text-white">
+                          {text}
+                        </span>
+                      ),
+                    )}
+                  </span>
+                </div>
+              ))}
             </div>
           </Reveal>
         </div>
+
+        {/* Ubicación de la planta */}
+        <Reveal delay={100}>
+          <div className="mt-6 overflow-hidden rounded-3xl border border-white/10 bg-carbon">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+              <p className="flex items-center gap-2.5 font-display text-[15.5px] font-semibold text-white">
+                <MapPin size={18} className="text-accent-hi" /> Nuestra planta en San Juan de Lurigancho
+              </p>
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(CONTACT.address)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 font-display text-[13.5px] font-semibold text-accent-hi transition-colors hover:text-white"
+              >
+                Cómo llegar <ArrowUpRight size={15} />
+              </a>
+            </div>
+            <iframe
+              title="Ubicación de Manufacturas Poly en Google Maps"
+              src={`https://www.google.com/maps?q=${encodeURIComponent(CONTACT.address)}&z=16&output=embed`}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              className="block h-64 w-full border-0 sm:h-[340px] lg:h-[420px]"
+            />
+          </div>
+        </Reveal>
       </div>
     </section>
   );
 }
+
+const PRODUCT_OPTIONS = [...MATERIALS.map((m) => `Productos en ${m.label.toLowerCase()}`), "Otro"];
 
 const EMPTY_FORM: ContactData = {
   nombre: "",
@@ -959,7 +974,7 @@ const EMPTY_FORM: ContactData = {
   telefono: "",
   empresa: "",
   ruc: "",
-  producto: SOLUTIONS[0].title,
+  producto: PRODUCT_OPTIONS[0],
   mensaje: "",
 };
 
@@ -1051,7 +1066,7 @@ function ContactForm() {
         <Field label="Empresa" value={f.empresa} onChange={set("empresa")} placeholder="Nombre de tu empresa" autoComplete="organization" maxLength={LIMITS.empresa} />
         <Field label="RUC" value={f.ruc} onChange={set("ruc")} placeholder="N° de RUC" inputMode="numeric" maxLength={LIMITS.ruc} />
         <Field label="Qué estás buscando" as="select" value={f.producto} onChange={set("producto")}>
-          {[...SOLUTIONS.map((s) => s.title), "Otro"].map((o) => (
+          {PRODUCT_OPTIONS.map((o) => (
             <option key={o}>{o}</option>
           ))}
         </Field>
@@ -1116,10 +1131,9 @@ function Footer({ goto }: { goto: (id: string) => void }) {
   return (
     <footer className="relative isolate overflow-hidden bg-ink text-white">
       <div className="grain absolute inset-0 -z-10" aria-hidden="true" />
-      <div className="shell grid gap-10 py-14 md:grid-cols-4">
-        <div className="md:col-span-2">
-          <Logo light />
-          <p className="mt-5 max-w-sm text-[14.5px] leading-relaxed text-steel-2">
+      <div className="shell grid grid-cols-2 gap-x-6 gap-y-10 py-12 sm:gap-10 sm:py-14 md:grid-cols-4">
+        <div className="col-span-2">
+          <p className="max-w-sm text-[14.5px] leading-relaxed text-steel-2">
             Diseñamos y fabricamos los detalles que le dan identidad a marcas de la industria
             textil, promocional y del calzado. Fabricación propia en Lima, Perú.
           </p>
@@ -1154,13 +1168,13 @@ function Footer({ goto }: { goto: (id: string) => void }) {
           <p className="label-mono text-accent-hi">Soluciones</p>
           <div className="mt-4 flex flex-col items-start gap-2.5">
             {SOLUTIONS.map((s) => (
-              <button
+              <a
                 key={s.title}
-                onClick={() => goto("soluciones")}
+                {...linkTo(solutionPath(s))}
                 className="text-[14.5px] text-steel-2 transition-colors hover:text-white"
               >
                 {s.title}
-              </button>
+              </a>
             ))}
           </div>
           <p className="label-mono mt-8 text-accent-hi">Contacto</p>
@@ -1171,12 +1185,28 @@ function Footer({ goto }: { goto: (id: string) => void }) {
             {CONTACT.phone}
           </a>
           <a
+            href={CONTACT.mobileHref}
+            className="mt-2 block text-[14.5px] text-steel-2 transition-colors hover:text-white"
+          >
+            {CONTACT.mobile}
+          </a>
+          <a
             href={`mailto:${CONTACT.email}`}
             className="mt-2 block text-[14.5px] text-steel-2 transition-colors hover:text-white"
           >
             {CONTACT.email}
           </a>
         </div>
+      </div>
+
+      {/* Cierre: el logo en grande, de lado a lado con el lema. */}
+      <div className="shell flex flex-col gap-8 border-t border-white/8 py-12 lg:flex-row lg:items-end lg:justify-between lg:py-16">
+        <Logo stamp className="h-auto w-[78%] max-w-[560px] sm:w-[52%] lg:w-[34vw] lg:max-w-none" />
+        <p className="font-display text-[clamp(2rem,4.6vw,5.5rem)] font-bold leading-[0.95] tracking-[-0.04em] text-white lg:text-right">
+          Creamos los <span className="text-accent-hi">detalles</span>
+          <br />
+          que definen tu marca.
+        </p>
       </div>
 
       <div className="shell flex flex-wrap items-center justify-between gap-3 border-t border-white/8 py-5">

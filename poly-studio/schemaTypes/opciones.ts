@@ -26,3 +26,10 @@ export const FORMAS = [
   { title: "Aplique de cuero", value: "applique" },
   { title: "Muestrario de cuero", value: "swatch" },
 ];
+
+/** Debe coincidir con MATERIALS de ../../src/data.ts — pestañas de la galería. */
+export const MATERIALES = [
+  { title: "Goma", value: "goma" },
+  { title: "Cuero", value: "cuero" },
+  { title: "Metal", value: "metal" },
+];

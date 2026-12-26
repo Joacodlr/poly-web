@@ -3,14 +3,14 @@ import { defineField, defineType } from "sanity";
 /* ------------------------------------------------------------------ *
  *  Foto de una Solución.
  *
- *  Las 4 Soluciones (Identidad de marca, Detalles para prendas,
- *  Acabados especiales, Desarrollos a medida) son la propuesta de
+ *  Las 3 Soluciones (Vuelve tu marca exclusiva, Contigo después de
+ *  la entrega, Multiplica el valor de tus productos) son la propuesta de
  *  valor central del sitio — el título y la descripción de cada una
  *  quedan fijos en el código, a propósito: son la base de la
  *  estrategia comercial, no algo para editar sobre la marcha.
  *
- *  Lo único editable acá es la FOTO. Por eso en el panel no aparecen
- *  como una lista donde se puede crear o borrar: son 4 casilleros
+ *  Lo único editable acá son las FOTOS: portada y galería de su página. Por eso en el panel no aparecen
+ *  como una lista donde se puede crear o borrar: son 3 casilleros
  *  fijos (ver structure.ts) — se abre uno, se cambia la foto, se
  *  publica.
  * ------------------------------------------------------------------ */
@@ -22,9 +22,9 @@ export const solucion = defineType({
   fields: [
     defineField({
       name: "imagen",
-      title: "Foto",
+      title: "Foto de portada",
       type: "image",
-      description: "La foto que ilustra esta solución en el sitio.",
+      description: "La foto de la tarjeta en el inicio y de la cabecera de la página de esta solución.",
       options: { hotspot: true },
       fields: [
         defineField({
@@ -34,6 +34,24 @@ export const solucion = defineType({
           description: "Opcional. Si lo dejas vacío se usa el nombre de la solución.",
         }),
       ],
+    }),
+    defineField({
+      name: "galeria",
+      title: "Galería de la página",
+      type: "array",
+      description:
+        "Fotos que aparecen en la página de esta solución (hasta 8). Son independientes de las fotos de Productos: puedes subir las mismas u otras distintas.",
+      of: [
+        {
+          type: "image",
+          options: { hotspot: true },
+          fields: [
+            defineField({ name: "alt", title: "Texto alternativo", type: "string" }),
+          ],
+        },
+      ],
+      options: { layout: "grid" },
+      validation: (Rule) => Rule.max(8),
     }),
   ],
   preview: {

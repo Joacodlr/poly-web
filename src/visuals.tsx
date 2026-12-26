@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { CSSProperties, ReactNode, SVGProps } from "react";
 import type { Piece, Shape } from "./data";
 import { shade } from "./lib/color";
@@ -826,81 +826,85 @@ export function PieceVisual({
 /* ------------------------------ marca ------------------------------ */
 
 /**
- * Logotipo real de la empresa.
+ * Logotipo de Manufacturas Poly, redibujado en vector a partir del
+ * logo original (public/logo.jpg): nítido a cualquier tamaño y sin
+ * fondo blanco, así se apoya directo sobre el fondo oscuro.
  *
- * El archivo es un JPG con fondo blanco, sin transparencia. Por eso
- * sobre fondo oscuro (`light`) va montado en una placa blanca: pegarlo
- * directo dejaría un recuadro blanco sucio alrededor.
- *
- * Si el archivo faltara, cae al logotipo vectorial de respaldo y el
- * encabezado nunca queda vacío.
+ * - `variant="full"`: logo completo (P + OLLY + MANUFACTURAS).
+ * - `variant="mark"`: sólo el emblema (la P con la herramienta).
+ * - `tone="light"`: azules más claros, para fondos oscuros.
+ * - `stamp`: la herramienta "estampa" en loop, como una prensa.
  */
-export function Logo({ light = false, className = "" }: { light?: boolean; className?: string }) {
-  const [roto, setRoto] = useState(false);
-  if (roto) return <Wordmark light={light} className={className} />;
-
-  const img = (
-    <img
-      src="/logo.jpg"
-      alt="Manufacturas Poly"
-      width={703}
-      height={703}
-      onError={() => setRoto(true)}
-      className={light ? "h-11 w-auto" : "h-[52px] w-auto"}
-    />
-  );
-
-  if (!light) return <span className={`flex items-center ${className}`}>{img}</span>;
+export function Logo({
+  variant = "full",
+  tone = "light",
+  stamp = false,
+  className = "",
+  title = "Manufacturas Poly",
+}: {
+  variant?: "full" | "mark";
+  tone?: "light" | "dark";
+  stamp?: boolean;
+  className?: string;
+  title?: string;
+}) {
+  const deep = tone === "light" ? "#3F86DB" : "#2A62AD";
+  const bright = tone === "light" ? "#4FB3FF" : "#2A93CC";
+  const id = useId().replace(/:/g, "");
+  const box = variant === "full" ? "20 95 670 510" : "20 95 440 470";
 
   return (
-    <span className={`inline-flex rounded-2xl bg-white p-2.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,.6)] ${className}`}>
-      {img}
-    </span>
-  );
-}
-
-/** Logotipo vectorial de respaldo, por si falta el archivo de imagen. */
-export function Wordmark({ light = false, className = "" }: { light?: boolean; className?: string }) {
-  const stroke = light ? "#4FB3FF" : "#1668C7";
-  const word = light ? "#FFFFFF" : "#131922";
-  return (
-    <span className={`flex select-none items-center gap-2.5 ${className}`}>
-      <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true" className="shrink-0">
-        <circle cx="20" cy="20" r="18" fill="none" stroke={stroke} strokeWidth="2.5" />
-        <circle
-          cx="20"
-          cy="20"
-          r="13"
-          fill="none"
-          stroke={stroke}
-          strokeOpacity=".45"
-          strokeWidth="1.2"
-          strokeDasharray="3 3"
+    <svg viewBox={box} className={className} role="img" aria-label={title}>
+      <defs>
+        <clipPath id={`c${id}`}>
+          <path clipRule="evenodd" d="M0 0 H720 V720 H0 Z M0 250 H128 V720 H0 Z" />
+        </clipPath>
+      </defs>
+      <g fill={deep}>
+        <path
+          clipPath={`url(#c${id})`}
+          fillRule="evenodd"
+          d="M272 176 a172 142 8 1 0 0.1 0 Z M268 220 a161 117 8 1 0 0.1 0 Z"
         />
-        {[
-          [16, 16],
-          [24, 16],
-          [16, 24],
-          [24, 24],
-        ].map(([x, y]) => (
-          <circle key={`${x}-${y}`} cx={x} cy={y} r="2.4" fill={stroke} />
-        ))}
-      </svg>
-      <span className="leading-none">
-        <span
-          className="block font-display text-[21px] font-bold tracking-[-0.03em]"
-          style={{ color: word }}
-        >
-          POLY
-        </span>
-        <span
-          className="mt-0.5 block font-mono text-[8.5px] tracking-[0.28em]"
-          style={{ color: stroke }}
+        <path d="M112 190 C62 238 40 305 44 375 C50 452 94 515 156 556 C126 506 106 452 104 392 C102 334 108 292 122 262 C104 240 102 212 112 190 Z" />
+        <ellipse cx="126" cy="232" rx="24" ry="42" transform="rotate(18 126 232)" />
+        {variant === "full" && (
+          <>
+            <path
+              fillRule="evenodd"
+              d="M200 487 H327 a20 20 0 0 1 20 20 V535 a20 20 0 0 1 -20 20 H200 a20 20 0 0 1 -20 -20 V507 a20 20 0 0 1 20 -20 Z M222 516 H306 a7 7 0 0 1 7 7 V524 a7 7 0 0 1 -7 7 H222 a7 7 0 0 1 -7 -7 V523 a7 7 0 0 1 7 -7 Z"
+            />
+            <path d="M350 487 H372 V533 H447 V555 H358 a8 8 0 0 1 -8 -8 Z" />
+            <path d="M455 487 H477 V533 H528 V555 H463 a8 8 0 0 1 -8 -8 Z" />
+            <path d="M535 487 H557 V533 H657 V487 H680 V582 a16 16 0 0 1 -16 16 H612 V576 H657 V555 H543 a8 8 0 0 1 -8 -8 Z" />
+          </>
+        )}
+      </g>
+      <g fill="none" stroke={bright} strokeLinecap="round" strokeWidth="6">
+        <path d="M242 102 C140 112 50 200 36 310 C28 380 50 430 78 462" />
+        <path d="M112 422 C170 478 320 492 398 446 C440 420 452 372 442 318" />
+      </g>
+      {/* Herramienta: con `stamp` baja y sube siguiendo su propio eje. */}
+      <g fill={bright} className={stamp ? "anim-stamp" : undefined}>
+        <rect x="137" y="249" width="158" height="88" rx="9" transform="rotate(-30 216 293)" />
+        <rect x="207" y="337" width="104" height="50" rx="7" transform="rotate(-30 259 362)" />
+        <path d="M263 405 L293 388 L305 428 L301 442 L282 432 Z" />
+      </g>
+      {variant === "full" && (
+        <text
+          x="180"
+          y="598"
+          fill={bright}
+          fontFamily="'Space Grotesk', 'Century Gothic', 'Segoe UI', sans-serif"
+          fontSize="38"
+          fontWeight="500"
+          textLength="426"
+          lengthAdjust="spacingAndGlyphs"
         >
           MANUFACTURAS
-        </span>
-      </span>
-    </span>
+        </text>
+      )}
+    </svg>
   );
 }
 

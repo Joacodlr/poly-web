@@ -2,7 +2,8 @@ import { createClient } from "@sanity/client";
 import { createImageUrlBuilder } from "@sanity/image-url";
 import type { SanityImageSource } from "@sanity/image-url";
 
-import type { Piece, Shape } from "../data";
+import { MATERIALS } from "../data";
+import type { Material, Piece, Shape } from "../data";
 
 /* ------------------------------------------------------------------ *
  *  Lectura de la galería desde Sanity.
@@ -38,7 +39,7 @@ const imageUrl = (src: SanityImageSource, size: number) =>
 
 export const PIECES_QUERY = `*[_type == "pieza" && defined(nombre)]
   | order(coalesce(orden, 999) asc, _createdAt desc){
-    _id, nombre, descripcion, imagen, forma,
+    _id, nombre, descripcion, imagen, forma, material,
     codigo, acabado, medida
   }`;
 
@@ -48,6 +49,7 @@ type PieceRow = {
   descripcion?: string;
   imagen?: SanityImageSource;
   forma?: string;
+  material?: string;
   codigo?: string;
   acabado?: string;
   medida?: string;
@@ -57,6 +59,9 @@ const clean = (v: string | undefined) => {
   const t = v?.trim();
   return t ? t : undefined;
 };
+
+const safeMaterial = (v: string | undefined): Material | undefined =>
+  MATERIALS.find((m) => m.key === v)?.key;
 
 const safeShape = (v: string | undefined): Shape | undefined =>
   v && v !== "generic" ? (v as Shape) : undefined;
@@ -79,6 +84,7 @@ function toPiece(row: PieceRow): Piece | null {
     name,
     desc: clean(row.descripcion) ?? "",
     shape: safeShape(row.forma),
+    material: safeMaterial(row.material),
     code: clean(row.codigo),
     finish: clean(row.acabado),
     size: clean(row.medida),
@@ -98,28 +104,37 @@ export async function fetchPieces(signal?: AbortSignal): Promise<Piece[]> {
 /* ------------------------ fotos de las soluciones ---------------------- */
 
 /**
- * Los 4 casilleros de foto de las Soluciones (ver poly-studio/structure.ts).
- * `_id` es fijo: "solucion-identidad-marca" → clave "identidad-marca".
+ * Los 3 casilleros de foto de las Soluciones (ver poly-studio/structure.ts).
+ * `_id` es fijo: "solucion-marca-exclusiva" → clave "marca-exclusiva".
  * El título y la descripción de cada solución NO viven acá — son fijos
  * en SOLUTIONS dentro de App.tsx, a propósito.
  */
 export const SOLUTION_IMAGES_QUERY = `*[_type == "solucion" && _id in [
-    "solucion-identidad-marca", "solucion-detalles-prendas",
-    "solucion-acabados-especiales", "solucion-desarrollos-medida"
-  ]]{ _id, imagen }`;
+    "solucion-marca-exclusiva", "solucion-postventa", "solucion-valor-producto"
+  ]]{ _id, imagen, galeria }`;
 
-type SolutionImageRow = { _id: string; imagen?: SanityImageSource };
+type SolutionImageRow = { _id: string; imagen?: SanityImageSource; galeria?: SanityImageSource[] };
 
-/** Trae las fotos publicadas de las 4 Soluciones, indexadas por clave. */
-export async function fetchSolutionImages(signal?: AbortSignal): Promise<Record<string, string>> {
+export type SolutionImages = { cover?: string; gallery: string[] };
+
+/**
+ * Trae las fotos publicadas de las 3 Soluciones, indexadas por clave:
+ * la portada (tarjeta del inicio y cabecera de su página) y la galería
+ * propia de su página. Son fotos independientes de las de Productos.
+ */
+export async function fetchSolutionImages(
+  signal?: AbortSignal,
+): Promise<Record<string, SolutionImages>> {
   if (!sanity) return {};
   const rows = await sanity.fetch<SolutionImageRow[]>(SOLUTION_IMAGES_QUERY, {}, { signal });
 
-  const out: Record<string, string> = {};
+  const out: Record<string, SolutionImages> = {};
   for (const row of rows) {
-    if (!row.imagen) continue;
     const key = row._id.replace(/^solucion-/, "");
-    out[key] = imageUrl(row.imagen, 900);
+    out[key] = {
+      cover: row.imagen ? imageUrl(row.imagen, 1200) : undefined,
+      gallery: (row.galeria ?? []).map((img) => imageUrl(img, 1000)).filter(Boolean),
+    };
   }
   return out;
 }

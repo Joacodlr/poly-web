@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 
 import { fetchSolutionImages, sanityEnabled } from "./sanity";
+import type { SolutionImages } from "./sanity";
 
 /**
- * Fotos de las 4 Soluciones, indexadas por clave ("identidad-marca",
- * "detalles-prendas", "acabados-especiales", "desarrollos-medida").
+ * Fotos de las 3 Soluciones, indexadas por clave ("marca-exclusiva",
+ * "postventa", "valor-producto"): portada y galería de su página.
  *
- * Si el dueño todavía no subió una foto para alguna —o ninguna—, esa
- * clave simplemente no aparece en el objeto: el componente que lo usa
- * cae a un respaldo visual, nunca a un hueco vacío.
+ * Si el dueño todavía no subió fotos para alguna, esa clave no aparece
+ * (o viene vacía): quien lo usa cae a las fotos de respaldo de
+ * src/solutions.ts, nunca a un hueco vacío.
  */
 export function useSolutionImages() {
-  const [images, setImages] = useState<Record<string, string>>({});
+  const [images, setImages] = useState<Record<string, SolutionImages>>({});
 
   useEffect(() => {
     if (!sanityEnabled) return;

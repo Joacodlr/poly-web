@@ -54,6 +54,12 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* Nunca scroll horizontal: lo que se salga de los costados se recorta. */
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     font-family: var(--font-body);
     color: #fff;
@@ -118,12 +124,9 @@
 @utility shell {
   margin-inline: auto;
   width: 100%;
-  max-width: 1240px;
-  padding-inline: 1.25rem;
-
-  @media (width >= 1024px) {
-    padding-inline: 2rem;
-  }
+  /* Sin tope de ancho: el contenido ocupa toda la pantalla, sólo con
+     un margen lateral que crece con el ancho de la ventana. */
+  padding-inline: clamp(1.25rem, 4.5vw, 5rem);
 }
 
 /* Título de sección */
@@ -138,9 +141,18 @@
 @utility h-hero {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(2.5rem, 1rem + 6.2vw, 4.75rem);
+  font-size: clamp(2.1rem, 0.8rem + 5.6vw, 6.75rem);
   line-height: 0.98;
   letter-spacing: -0.045em;
+}
+
+/* Carruseles que se deslizan con el dedo, sin barra visible. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @utility label-mono {
@@ -412,6 +424,27 @@
 }
 .marquee-mask {
   mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+}
+
+/* La herramienta del logo baja y sube como una prensa estampando. */
+@keyframes stamp {
+  0%,
+  62%,
+  100% {
+    transform: translate(0, 0);
+  }
+  70% {
+    transform: translate(7px, 12px);
+  }
+  74% {
+    transform: translate(6px, 10px);
+  }
+  84% {
+    transform: translate(0, 0);
+  }
+}
+.anim-stamp {
+  animation: stamp 3.2s cubic-bezier(0.5, 0, 0.2, 1) infinite;
 }
 
 /* ------------------------- accesibilidad ------------------------- */

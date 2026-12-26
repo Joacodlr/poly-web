@@ -1,12 +1,11 @@
 import { defineField, defineType } from "sanity";
-import { FORMAS } from "./opciones";
+import { FORMAS, MATERIALES } from "./opciones";
 
 /* ------------------------------------------------------------------ *
  *  Pieza — una foto de la galería, con su descripción.
  *
- *  El sitio es una galería mixta, no un catálogo navegable por
- *  categoría: por eso la pieza NO tiene un campo de familia o rubro.
- *  Sólo nombre, foto y descripción son lo importante.
+ *  En el sitio, la galería se filtra por material (Goma, Cuero,
+ *  Metal). Nombre, foto, material y descripción son lo importante.
  *
  *  Código, acabado y medida son de uso interno — quedan acá para tu
  *  propia referencia, pero el sitio público nunca los muestra.
@@ -46,6 +45,15 @@ export const pieza = defineType({
             "Opcional. Describe la foto para lectores de pantalla y buscadores. Si lo dejas vacío se usa el nombre de la pieza.",
         }),
       ],
+    }),
+    defineField({
+      name: "material",
+      title: "Material",
+      type: "string",
+      group: "principal",
+      description: "En qué pestaña de la galería aparece: Goma, Cuero o Metal.",
+      options: { list: MATERIALES, layout: "radio", direction: "horizontal" },
+      validation: (Rule) => Rule.required().error("Elige el material para que la pieza aparezca en la galería."),
     }),
     defineField({
       name: "descripcion",
@@ -106,7 +114,7 @@ export const pieza = defineType({
     }),
   ],
   preview: {
-    select: { title: "nombre", subtitle: "codigo", media: "imagen" },
+    select: { title: "nombre", subtitle: "material", media: "imagen" },
   },
   orderings: [
     {
